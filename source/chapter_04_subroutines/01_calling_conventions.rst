@@ -266,3 +266,92 @@ System V AMD64 ABI 定义了一个特殊的栈区域：**红色区域（Red Zone
 
        pop  rbp
        ret
+
+参数类型如何影响调用代码
+==========================
+
+同一个函数签名，只改变参数类型，编译器生成的传参代码就会不同。下面用 GCC（``-O0``）编译同一份
+C++ 代码来观察，可以在 `Compiler Explorer <https://gcc.godbolt.org/>`_ 上复现：
+
+.. code-block:: c++
+
+   typedef int dtype;
+   dtype test(dtype a, dtype b, dtype c, dtype d, dtype e, dtype f, dtype g) {
+       return a;
+   }
+
+.. list-table::
+   :header-rows: 1
+
+   * - 参数类型
+     - 传参寄存器
+     - 返回寄存器
+     - 传参指令
+   * - ``int``
+     - ``edi`` → ``esi`` → ``edx`` → ``ecx`` → ``r8d`` → ``r9d``
+     - ``eax``
+     - ``mov``
+   * - ``long``
+     - ``rdi`` → ``rsi`` → ``rdx`` → ``rcx`` → ``r8`` → ``r9``
+     - ``rax``
+     - ``mov``
+   * - ``float``
+     - ``xmm0`` → ``xmm1`` → ...
+     - ``xmm0``
+     - ``movss``
+   * - ``double``
+     - ``xmm0`` → ``xmm1`` → ...
+     - ``xmm0``
+     - ``movsd``
+
+``int`` 版本：只使用寄存器的低 32 位，第 7 个参数落到栈上，返回值放在 ``eax``：
+
+.. code-block:: none
+
+   _Z4testiiiiiii:
+           push    rbp
+           mov     rbp, rsp
+           mov     DWORD PTR [rbp-4], edi
+           mov     DWORD PTR [rbp-8], esi
+           mov     DWORD PTR [rbp-12], edx
+           mov     DWORD PTR [rbp-16], ecx
+           mov     DWORD PTR [rbp-20], r8d
+           mov     DWORD PTR [rbp-24], r9d
+           mov     eax, DWORD PTR [rbp-4]
+           pop     rbp
+           ret
+
+``long`` 版本把同样的指令换成 64 位寄存器（``rdi``/``rsi``/...）与 ``QWORD PTR``。
+``float`` 与 ``double`` 版本改用 ``xmm`` 寄存器传参，分别用 ``movss`` （32 位）和 ``movsd`` （64 位）。
+
+整数与浮点混合时，两类寄存器各自独立计数。例如前三个参数为 ``int``、后四个为 ``double``：
+
+.. code-block:: c++
+
+   typedef double dtype;
+   dtype test(int a, int b, int c, dtype d, dtype e, dtype f, dtype g) {
+       return a;
+   }
+
+.. code-block:: none
+
+   _Z4testiiidddd:
+           push    rbp
+           mov     rbp, rsp
+           mov     DWORD PTR [rbp-4], edi
+           mov     DWORD PTR [rbp-8], esi
+           mov     DWORD PTR [rbp-12], edx
+           movsd   QWORD PTR [rbp-24], xmm0
+           movsd   QWORD PTR [rbp-32], xmm1
+           movsd   QWORD PTR [rbp-40], xmm2
+           movsd   QWORD PTR [rbp-48], xmm3
+           pxor    xmm0, xmm0
+           cvtsi2sd xmm0, DWORD PTR [rbp-4]   ; 把 int 返回值转成 double
+           movq    rax, xmm0
+           movq    xmm0, rax
+           pop     rbp
+           ret
+
+从这些符号名还能直接读出 GCC 的名称修饰（name mangling）规则：``_Z`` + 函数名长度 + 函数名 +
+参数类型缩写，其中 ``i`` 表示 ``int``、``l`` 表示 ``long``、``f`` 表示 ``float``、``d`` 表示 ``double``。
+C++ 名称修饰的更多细节见 :ref:`chapter-07-calling-c`。
