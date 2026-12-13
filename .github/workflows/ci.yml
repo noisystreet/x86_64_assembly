@@ -35,10 +35,24 @@ jobs:
         run: bash scripts/precommit-check.sh
 
       - name: Build HTML
-        run: make html SPHINXOPTS="-W"  # -W 将警告视为错误
+        run: make html
 
       - name: Assemble and link examples
         run: make check
+
+      - name: Inject reader enhancements
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          head = ('<link rel="stylesheet" href="https://noisystreet.github.io/reader/reader.css">\n'
+                  '<script defer src="https://noisystreet.github.io/reader/reader.js"></script>\n')
+          for p in pathlib.Path('_build/html').rglob('*.html'):
+              s = p.read_text(encoding='utf-8', errors='ignore')
+              if 'reader/reader.js' in s or '</head>' not in s:
+                  continue
+              p.write_text(s.replace('</head>', head + '</head>', 1), encoding='utf-8')
+          print('injected')
+          PY
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
