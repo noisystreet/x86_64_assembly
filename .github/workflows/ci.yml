@@ -54,6 +54,14 @@ jobs:
           print('injected')
           PY
 
+      - name: Enhance SEO
+        uses: noisystreet/noisystreet.github.io/.github/actions/seo@main
+        with:
+          root: '_build/html'
+          base-url: 'https://noisystreet.github.io/x86_64_assembly/'
+          site-name: 'x86_64 汇编语言教程'
+          description: '寄存器与指令集、调用约定、SIMD 向量化与优化，兼顾 AT&T 与 Intel 语法。'
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
