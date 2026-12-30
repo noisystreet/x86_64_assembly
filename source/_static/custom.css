@@ -131,3 +131,22 @@ div.admonition-tip .admonition-title {
     color: #555;
     margin-bottom: 4px;
 }
+
+/* 正文段落首行缩进 2 个汉字宽度 */
+.rst-content section > p,
+.rst-content div.section > p {
+    text-indent: 2em;
+}
+
+/* 不缩进的特殊段落 */
+.rst-content li p,
+.rst-content dd p,
+.rst-content blockquote p,
+.rst-content .admonition p,
+.rst-content .figure p,
+.rst-content .caption,
+.rst-content table p,
+.rst-content .sidebar p,
+.rst-content .centered {
+    text-indent: 0;
+}
